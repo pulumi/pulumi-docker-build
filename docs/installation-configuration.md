@@ -57,110 +57,111 @@ For a cloud registry, don't store a password in configuration. Have the program 
 | Cloud | Registry | Push credentials |
 | --- | --- | --- |
 | Google Cloud | Artifact Registry `Repository` | Username `oauth2accesstoken`, with `getClientConfig().accessToken` as the password |
-| AWS | `awsx.ecr.Repository` | `aws.ecr.getAuthorizationToken` |
+| AWS | ECR `Repository` | `getAuthorizationToken` |
 | Azure | Container Registry `Registry` with the admin user enabled | `listRegistryCredentials` |
 
-#### Google Cloud Artifact Registry (TypeScript)
+#### Google Cloud Artifact Registry
+
+{{< chooser language "typescript,python,csharp,go,yaml,java" >}}
+
+{{% choosable language typescript %}}
 
 ```typescript
-import * as dockerBuild from "@pulumi/docker-build";
-import * as gcp from "@pulumi/gcp";
 import * as pulumi from "@pulumi/pulumi";
+import * as docker_build from "@pulumi/docker-build";
+import * as gcp from "@pulumi/gcp";
 
-const repository = new gcp.artifactregistry.Repository("images", {
+// A short-lived OAuth token from the stack's Google Cloud login.
+const clientConfig = gcp.organizations.getClientConfigOutput({});
+const repository = new gcp.artifactregistry.Repository("repository", {
     location: "us-central1",
     repositoryId: "my-images",
     format: "DOCKER",
 });
-
-// A short-lived OAuth token from the stack's Google Cloud login.
-const clientConfig = gcp.organizations.getClientConfigOutput();
-
-const image = new dockerBuild.Image("app", {
-    context: { location: "./app" },
+const image = new docker_build.Image("image", {
+    context: {
+        location: "./app",
+    },
     tags: [pulumi.interpolate`${repository.registryUri}/app:latest`],
     push: true,
     registries: [{
-        // registryUri is "<host>/<project>/<repository>"; log in to the host.
-        address: repository.registryUri.apply(uri => uri.split("/")[0]),
+        address: pulumi.interpolate`${repository.location}-docker.pkg.dev`,
         username: "oauth2accesstoken",
         password: pulumi.secret(clientConfig.accessToken),
     }],
 });
-
 export const imageRef = image.ref;
 ```
 
-#### Amazon ECR (Python)
+{{% /choosable %}}
+
+{{% choosable language python %}}
 
 ```python
 import pulumi
-import pulumi_aws as aws
-import pulumi_awsx as awsx
 import pulumi_docker_build as docker_build
+import pulumi_gcp as gcp
 
-repository = awsx.ecr.Repository("app", force_delete=True)
-
-# A short-lived ECR login from the stack's AWS credentials.
-token = aws.ecr.get_authorization_token_output(registry_id=repository.repository.registry_id)
-
-image = docker_build.Image(
-    "app",
-    context=docker_build.BuildContextArgs(location="./app"),
-    tags=[repository.url.apply(lambda url: f"{url}:latest")],
+# A short-lived OAuth token from the stack's Google Cloud login.
+client_config = gcp.organizations.get_client_config_output()
+repository = gcp.artifactregistry.Repository("repository",
+    location="us-central1",
+    repository_id="my-images",
+    format="DOCKER")
+image = docker_build.Image("image",
+    context={
+        "location": "./app",
+    },
+    tags=[repository.registry_uri.apply(lambda registry_uri: f"{registry_uri}/app:latest")],
     push=True,
-    registries=[
-        docker_build.RegistryArgs(
-            address=repository.url,
-            username=token.user_name,
-            password=pulumi.Output.secret(token.password),
-        )
-    ],
-)
-
+    registries=[{
+        "address": repository.location.apply(lambda location: f"{location}-docker.pkg.dev"),
+        "username": "oauth2accesstoken",
+        "password": pulumi.Output.secret(client_config.access_token),
+    }])
 pulumi.export("imageRef", image.ref)
 ```
 
-#### Azure Container Registry (C#)
+{{% /choosable %}}
+
+{{% choosable language csharp %}}
 
 ```csharp
 using System.Collections.Generic;
 using Pulumi;
-using Pulumi.AzureNative.ContainerRegistry;
-using Pulumi.AzureNative.ContainerRegistry.Inputs;
-using ResourceGroup = Pulumi.AzureNative.Resources.ResourceGroup;
 using DockerBuild = Pulumi.DockerBuild;
+using Gcp = Pulumi.Gcp;
 
 return await Deployment.RunAsync(() =>
 {
-    var resourceGroup = new ResourceGroup("rg");
+    // A short-lived OAuth token from the stack's Google Cloud login.
+    var clientConfig = Gcp.Organizations.GetClientConfig.Invoke();
 
-    // The admin user lets the push authenticate with a username and password.
-    var registry = new Registry("registry", new RegistryArgs
+    var repository = new Gcp.ArtifactRegistry.Repository("repository", new()
     {
-        ResourceGroupName = resourceGroup.Name,
-        Sku = new SkuArgs { Name = SkuName.Basic },
-        AdminUserEnabled = true,
+        Location = "us-central1",
+        RepositoryId = "my-images",
+        Format = "DOCKER",
     });
 
-    var credentials = ListRegistryCredentials.Invoke(new ListRegistryCredentialsInvokeArgs
+    var image = new DockerBuild.Image("image", new()
     {
-        ResourceGroupName = resourceGroup.Name,
-        RegistryName = registry.Name,
-    });
-
-    var image = new DockerBuild.Image("app", new DockerBuild.ImageArgs
-    {
-        Context = new DockerBuild.Inputs.BuildContextArgs { Location = "./app" },
-        Tags = { Output.Format($"{registry.LoginServer}/app:latest") },
+        Context = new DockerBuild.Inputs.BuildContextArgs
+        {
+            Location = "./app",
+        },
+        Tags = new[]
+        {
+            repository.RegistryUri.Apply(registryUri => $"{registryUri}/app:latest"),
+        },
         Push = true,
-        Registries =
+        Registries = new[]
         {
             new DockerBuild.Inputs.RegistryArgs
             {
-                Address = registry.LoginServer,
-                Username = credentials.Apply(c => c.Username!),
-                Password = Output.CreateSecret(credentials.Apply(c => c.Passwords[0].Value!)),
+                Address = repository.Location.Apply(location => $"{location}-docker.pkg.dev"),
+                Username = "oauth2accesstoken",
+                Password = Output.CreateSecret(clientConfig.Apply(getClientConfigResult => getClientConfigResult.AccessToken)),
             },
         },
     });
@@ -171,3 +172,718 @@ return await Deployment.RunAsync(() =>
     };
 });
 ```
+
+{{% /choosable %}}
+
+{{% choosable language go %}}
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/pulumi/pulumi-docker-build/sdk/go/dockerbuild"
+	"github.com/pulumi/pulumi-gcp/sdk/v10/go/gcp/artifactregistry"
+	"github.com/pulumi/pulumi-gcp/sdk/v10/go/gcp/organizations"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		// A short-lived OAuth token from the stack's Google Cloud login.
+		clientConfig := organizations.GetClientConfigOutput(ctx)
+		repository, err := artifactregistry.NewRepository(ctx, "repository", &artifactregistry.RepositoryArgs{
+			Location:     pulumi.String("us-central1"),
+			RepositoryId: pulumi.String("my-images"),
+			Format:       pulumi.String("DOCKER"),
+		})
+		if err != nil {
+			return err
+		}
+		image, err := dockerbuild.NewImage(ctx, "image", &dockerbuild.ImageArgs{
+			Context: &dockerbuild.BuildContextArgs{
+				Location: pulumi.String("./app"),
+			},
+			Tags: pulumi.StringArray{
+				repository.RegistryUri.ApplyT(func(registryUri string) (string, error) {
+					return fmt.Sprintf("%v/app:latest", registryUri), nil
+				}).(pulumi.StringOutput),
+			},
+			Push: pulumi.Bool(true),
+			Registries: dockerbuild.RegistryArray{
+				&dockerbuild.RegistryArgs{
+					Address: repository.Location.ApplyT(func(location string) (string, error) {
+						return fmt.Sprintf("%v-docker.pkg.dev", location), nil
+					}).(pulumi.StringOutput),
+					Username: pulumi.String("oauth2accesstoken"),
+					Password: pulumi.ToSecret(clientConfig.AccessToken()).(pulumi.StringOutput),
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+		ctx.Export("imageRef", image.Ref)
+		return nil
+	})
+}
+```
+
+{{% /choosable %}}
+
+{{% choosable language yaml %}}
+
+```yaml
+name: gcp-artifact-registry
+runtime: yaml
+resources:
+  # An Artifact Registry repository for Docker images.
+  repository:
+    type: gcp:artifactregistry:Repository
+    properties:
+      location: us-central1
+      repositoryId: my-images
+      format: DOCKER
+  # Build the image and push it to the repository.
+  image:
+    type: docker-build:Image
+    properties:
+      context:
+        location: ./app
+      tags:
+        - ${repository.registryUri}/app:latest
+      push: true
+      registries:
+        - address: ${repository.location}-docker.pkg.dev
+          username: oauth2accesstoken
+          password:
+            fn::secret: ${clientConfig.accessToken}
+variables:
+  # A short-lived OAuth token from the stack's Google Cloud login.
+  clientConfig:
+    fn::gcp:organizations:getClientConfig: {}
+outputs:
+  imageRef: ${image.ref}
+```
+
+{{% /choosable %}}
+
+{{% choosable language java %}}
+
+```java
+package myproject;
+
+import com.pulumi.Context;
+import com.pulumi.Pulumi;
+import com.pulumi.core.Output;
+import com.pulumi.gcp.organizations.OrganizationsFunctions;
+import com.pulumi.gcp.artifactregistry.Repository;
+import com.pulumi.gcp.artifactregistry.RepositoryArgs;
+import com.pulumi.dockerbuild.Image;
+import com.pulumi.dockerbuild.ImageArgs;
+import com.pulumi.dockerbuild.inputs.BuildContextArgs;
+import com.pulumi.dockerbuild.inputs.RegistryArgs;
+import java.util.List;
+
+public class App {
+    public static void main(String[] args) {
+        Pulumi.run(App::stack);
+    }
+
+    public static void stack(Context ctx) {
+        // A short-lived OAuth token from the stack's Google Cloud login.
+        final var clientConfig = OrganizationsFunctions.getClientConfig();
+
+        var repository = new Repository("repository", RepositoryArgs.builder()
+            .location("us-central1")
+            .repositoryId("my-images")
+            .format("DOCKER")
+            .build());
+
+        var image = new Image("image", ImageArgs.builder()
+            .context(BuildContextArgs.builder()
+                .location("./app")
+                .build())
+            .tags(repository.registryUri().applyValue(_registryUri -> List.of(String.format("%s/app:latest", _registryUri))))
+            .push(true)
+            .registries(RegistryArgs.builder()
+                .address(repository.location().applyValue(_location -> String.format("%s-docker.pkg.dev", _location)))
+                .username("oauth2accesstoken")
+                .password(clientConfig.applyValue(_clientConfig -> _clientConfig.accessToken()).asSecret())
+                .build())
+            .build());
+
+        ctx.export("imageRef", image.ref());
+    }
+}
+```
+
+{{% /choosable %}}
+
+{{< /chooser >}}
+
+#### Amazon ECR
+
+{{< chooser language "typescript,python,csharp,go,yaml,java" >}}
+
+{{% choosable language typescript %}}
+
+```typescript
+import * as pulumi from "@pulumi/pulumi";
+import * as aws from "@pulumi/aws";
+import * as docker_build from "@pulumi/docker-build";
+
+const repository = new aws.ecr.Repository("repository", {forceDelete: true});
+// A short-lived ECR login from the stack's AWS credentials.
+const token = aws.ecr.getAuthorizationTokenOutput({
+    registryId: repository.registryId,
+});
+const image = new docker_build.Image("image", {
+    context: {
+        location: "./app",
+    },
+    tags: [pulumi.interpolate`${repository.repositoryUrl}:latest`],
+    push: true,
+    registries: [{
+        address: repository.repositoryUrl,
+        username: token.userName,
+        password: pulumi.secret(token.password),
+    }],
+});
+export const imageRef = image.ref;
+```
+
+{{% /choosable %}}
+
+{{% choosable language python %}}
+
+```python
+import pulumi
+import pulumi_aws as aws
+import pulumi_docker_build as docker_build
+
+repository = aws.ecr.Repository("repository", force_delete=True)
+# A short-lived ECR login from the stack's AWS credentials.
+token = aws.ecr.get_authorization_token_output(registry_id=repository.registry_id)
+image = docker_build.Image("image",
+    context={
+        "location": "./app",
+    },
+    tags=[repository.repository_url.apply(lambda repository_url: f"{repository_url}:latest")],
+    push=True,
+    registries=[{
+        "address": repository.repository_url,
+        "username": token.user_name,
+        "password": pulumi.Output.secret(token.password),
+    }])
+pulumi.export("imageRef", image.ref)
+```
+
+{{% /choosable %}}
+
+{{% choosable language csharp %}}
+
+```csharp
+using System.Collections.Generic;
+using Pulumi;
+using Aws = Pulumi.Aws;
+using DockerBuild = Pulumi.DockerBuild;
+
+return await Deployment.RunAsync(() =>
+{
+    var repository = new Aws.Ecr.Repository("repository", new()
+    {
+        ForceDelete = true,
+    });
+
+    // A short-lived ECR login from the stack's AWS credentials.
+    var token = Aws.Ecr.GetAuthorizationToken.Invoke(new()
+    {
+        RegistryId = repository.RegistryId,
+    });
+
+    var image = new DockerBuild.Image("image", new()
+    {
+        Context = new DockerBuild.Inputs.BuildContextArgs
+        {
+            Location = "./app",
+        },
+        Tags = new[]
+        {
+            repository.RepositoryUrl.Apply(repositoryUrl => $"{repositoryUrl}:latest"),
+        },
+        Push = true,
+        Registries = new[]
+        {
+            new DockerBuild.Inputs.RegistryArgs
+            {
+                Address = repository.RepositoryUrl,
+                Username = token.Apply(getAuthorizationTokenResult => getAuthorizationTokenResult.UserName),
+                Password = Output.CreateSecret(token.Apply(getAuthorizationTokenResult => getAuthorizationTokenResult.Password)),
+            },
+        },
+    });
+
+    return new Dictionary<string, object?>
+    {
+        ["imageRef"] = image.Ref,
+    };
+});
+```
+
+{{% /choosable %}}
+
+{{% choosable language go %}}
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/pulumi/pulumi-aws/sdk/v7/go/aws/ecr"
+	"github.com/pulumi/pulumi-docker-build/sdk/go/dockerbuild"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		repository, err := ecr.NewRepository(ctx, "repository", &ecr.RepositoryArgs{
+			ForceDelete: pulumi.Bool(true),
+		})
+		if err != nil {
+			return err
+		}
+		// A short-lived ECR login from the stack's AWS credentials.
+		token := ecr.GetAuthorizationTokenOutput(ctx, ecr.GetAuthorizationTokenOutputArgs{
+			RegistryId: repository.RegistryId,
+		}, nil)
+		image, err := dockerbuild.NewImage(ctx, "image", &dockerbuild.ImageArgs{
+			Context: &dockerbuild.BuildContextArgs{
+				Location: pulumi.String("./app"),
+			},
+			Tags: pulumi.StringArray{
+				repository.RepositoryUrl.ApplyT(func(repositoryUrl string) (string, error) {
+					return fmt.Sprintf("%v:latest", repositoryUrl), nil
+				}).(pulumi.StringOutput),
+			},
+			Push: pulumi.Bool(true),
+			Registries: dockerbuild.RegistryArray{
+				&dockerbuild.RegistryArgs{
+					Address:  repository.RepositoryUrl,
+					Username: token.UserName(),
+					Password: pulumi.ToSecret(token.Password()).(pulumi.StringOutput),
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+		ctx.Export("imageRef", image.Ref)
+		return nil
+	})
+}
+```
+
+{{% /choosable %}}
+
+{{% choosable language yaml %}}
+
+```yaml
+name: aws-ecr
+runtime: yaml
+resources:
+  # An ECR repository for the image.
+  repository:
+    type: aws:ecr:Repository
+    properties:
+      forceDelete: true
+  # Build the image and push it to the repository.
+  image:
+    type: docker-build:Image
+    properties:
+      context:
+        location: ./app
+      tags:
+        - ${repository.repositoryUrl}:latest
+      push: true
+      registries:
+        - address: ${repository.repositoryUrl}
+          username: ${token.userName}
+          password:
+            fn::secret: ${token.password}
+variables:
+  # A short-lived ECR login from the stack's AWS credentials.
+  token:
+    fn::aws:ecr:getAuthorizationToken:
+      registryId: ${repository.registryId}
+outputs:
+  imageRef: ${image.ref}
+```
+
+{{% /choosable %}}
+
+{{% choosable language java %}}
+
+```java
+package myproject;
+
+import com.pulumi.Context;
+import com.pulumi.Pulumi;
+import com.pulumi.core.Output;
+import com.pulumi.aws.ecr.Repository;
+import com.pulumi.aws.ecr.RepositoryArgs;
+import com.pulumi.aws.ecr.EcrFunctions;
+import com.pulumi.aws.ecr.inputs.GetAuthorizationTokenArgs;
+import com.pulumi.dockerbuild.Image;
+import com.pulumi.dockerbuild.ImageArgs;
+import com.pulumi.dockerbuild.inputs.BuildContextArgs;
+import com.pulumi.dockerbuild.inputs.RegistryArgs;
+import java.util.List;
+
+public class App {
+    public static void main(String[] args) {
+        Pulumi.run(App::stack);
+    }
+
+    public static void stack(Context ctx) {
+        var repository = new Repository("repository", RepositoryArgs.builder()
+            .forceDelete(true)
+            .build());
+
+        // A short-lived ECR login from the stack's AWS credentials.
+        final var token = EcrFunctions.getAuthorizationToken(GetAuthorizationTokenArgs.builder()
+            .registryId(repository.registryId())
+            .build());
+
+        var image = new Image("image", ImageArgs.builder()
+            .context(BuildContextArgs.builder()
+                .location("./app")
+                .build())
+            .tags(repository.repositoryUrl().applyValue(_repositoryUrl -> List.of(String.format("%s:latest", _repositoryUrl))))
+            .push(true)
+            .registries(RegistryArgs.builder()
+                .address(repository.repositoryUrl())
+                .username(token.applyValue(_token -> _token.userName()))
+                .password(token.applyValue(_token -> _token.password()).asSecret())
+                .build())
+            .build());
+
+        ctx.export("imageRef", image.ref());
+    }
+}
+```
+
+{{% /choosable %}}
+
+{{< /chooser >}}
+
+#### Azure Container Registry
+
+{{< chooser language "typescript,python,csharp,go,yaml,java" >}}
+
+{{% choosable language typescript %}}
+
+```typescript
+import * as pulumi from "@pulumi/pulumi";
+import * as azure_native from "@pulumi/azure-native";
+import * as docker_build from "@pulumi/docker-build";
+
+const resourceGroup = new azure_native.resources.ResourceGroup("resourceGroup", {});
+// The admin user lets the push authenticate with a username and password.
+const registry = new azure_native.containerregistry.Registry("registry", {
+    resourceGroupName: resourceGroup.name,
+    sku: {
+        name: azure_native.containerregistry.SkuName.Basic,
+    },
+    adminUserEnabled: true,
+});
+// Fetch the registry's admin credentials.
+const credentials = azure_native.containerregistry.listRegistryCredentialsOutput({
+    resourceGroupName: resourceGroup.name,
+    registryName: registry.name,
+});
+const image = new docker_build.Image("image", {
+    context: {
+        location: "./app",
+    },
+    tags: [pulumi.interpolate`${registry.loginServer}/app:latest`],
+    push: true,
+    registries: [{
+        address: registry.loginServer,
+        username: credentials.username,
+        password: pulumi.secret(credentials.apply(credentials => credentials.passwords?.[0]?.value)),
+    }],
+});
+export const imageRef = image.ref;
+```
+
+{{% /choosable %}}
+
+{{% choosable language python %}}
+
+```python
+import pulumi
+import pulumi_azure_native as azure_native
+import pulumi_docker_build as docker_build
+
+resource_group = azure_native.resources.ResourceGroup("resourceGroup")
+# The admin user lets the push authenticate with a username and password.
+registry = azure_native.containerregistry.Registry("registry",
+    resource_group_name=resource_group.name,
+    sku={
+        "name": azure_native.containerregistry.SkuName.BASIC,
+    },
+    admin_user_enabled=True)
+# Fetch the registry's admin credentials.
+credentials = azure_native.containerregistry.list_registry_credentials_output(resource_group_name=resource_group.name,
+    registry_name=registry.name)
+image = docker_build.Image("image",
+    context={
+        "location": "./app",
+    },
+    tags=[registry.login_server.apply(lambda login_server: f"{login_server}/app:latest")],
+    push=True,
+    registries=[{
+        "address": registry.login_server,
+        "username": credentials.username,
+        "password": pulumi.Output.secret(credentials.passwords[0].value),
+    }])
+pulumi.export("imageRef", image.ref)
+```
+
+{{% /choosable %}}
+
+{{% choosable language csharp %}}
+
+```csharp
+using System.Collections.Generic;
+using Pulumi;
+using AzureNative = Pulumi.AzureNative;
+using DockerBuild = Pulumi.DockerBuild;
+
+return await Deployment.RunAsync(() =>
+{
+    var resourceGroup = new AzureNative.Resources.ResourceGroup("resourceGroup");
+
+    // The admin user lets the push authenticate with a username and password.
+    var registry = new AzureNative.ContainerRegistry.Registry("registry", new()
+    {
+        ResourceGroupName = resourceGroup.Name,
+        Sku = new AzureNative.ContainerRegistry.Inputs.SkuArgs
+        {
+            Name = AzureNative.ContainerRegistry.SkuName.Basic,
+        },
+        AdminUserEnabled = true,
+    });
+
+    // Fetch the registry's admin credentials.
+    var credentials = AzureNative.ContainerRegistry.ListRegistryCredentials.Invoke(new()
+    {
+        ResourceGroupName = resourceGroup.Name,
+        RegistryName = registry.Name,
+    });
+
+    var image = new DockerBuild.Image("image", new()
+    {
+        Context = new DockerBuild.Inputs.BuildContextArgs
+        {
+            Location = "./app",
+        },
+        Tags = new[]
+        {
+            registry.LoginServer.Apply(loginServer => $"{loginServer}/app:latest"),
+        },
+        Push = true,
+        Registries = new[]
+        {
+            new DockerBuild.Inputs.RegistryArgs
+            {
+                Address = registry.LoginServer,
+                Username = credentials.Apply(listRegistryCredentialsResult => listRegistryCredentialsResult.Username),
+                Password = Output.CreateSecret(credentials.Apply(listRegistryCredentialsResult => listRegistryCredentialsResult.Passwords[0]?.Value)),
+            },
+        },
+    });
+
+    return new Dictionary<string, object?>
+    {
+        ["imageRef"] = image.Ref,
+    };
+});
+```
+
+{{% /choosable %}}
+
+{{% choosable language go %}}
+
+```go
+package main
+
+import (
+	"fmt"
+
+	containerregistry "github.com/pulumi/pulumi-azure-native-sdk/containerregistry/v3"
+	resources "github.com/pulumi/pulumi-azure-native-sdk/resources/v3"
+	"github.com/pulumi/pulumi-docker-build/sdk/go/dockerbuild"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		resourceGroup, err := resources.NewResourceGroup(ctx, "resourceGroup", nil)
+		if err != nil {
+			return err
+		}
+		// The admin user lets the push authenticate with a username and password.
+		registry, err := containerregistry.NewRegistry(ctx, "registry", &containerregistry.RegistryArgs{
+			ResourceGroupName: resourceGroup.Name,
+			Sku: &containerregistry.SkuArgs{
+				Name: pulumi.String(containerregistry.SkuNameBasic),
+			},
+			AdminUserEnabled: pulumi.Bool(true),
+		})
+		if err != nil {
+			return err
+		}
+		// Fetch the registry's admin credentials.
+		credentials := containerregistry.ListRegistryCredentialsOutput(ctx, containerregistry.ListRegistryCredentialsOutputArgs{
+			ResourceGroupName: resourceGroup.Name,
+			RegistryName:      registry.Name,
+		}, nil)
+		image, err := dockerbuild.NewImage(ctx, "image", &dockerbuild.ImageArgs{
+			Context: &dockerbuild.BuildContextArgs{
+				Location: pulumi.String("./app"),
+			},
+			Tags: pulumi.StringArray{
+				registry.LoginServer.ApplyT(func(loginServer string) (string, error) {
+					return fmt.Sprintf("%v/app:latest", loginServer), nil
+				}).(pulumi.StringOutput),
+			},
+			Push: pulumi.Bool(true),
+			Registries: dockerbuild.RegistryArray{
+				&dockerbuild.RegistryArgs{
+					Address:  registry.LoginServer,
+					Username: credentials.Username(),
+					Password: pulumi.ToSecret(credentials.Passwords().Index(pulumi.Int(0)).Value()).(pulumi.StringPtrOutput),
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+		ctx.Export("imageRef", image.Ref)
+		return nil
+	})
+}
+```
+
+{{% /choosable %}}
+
+{{% choosable language yaml %}}
+
+```yaml
+name: azure-acr
+runtime: yaml
+resources:
+  resourceGroup:
+    type: azure-native:resources:ResourceGroup
+  # The admin user lets the push authenticate with a username and password.
+  registry:
+    type: azure-native:containerregistry:Registry
+    properties:
+      resourceGroupName: ${resourceGroup.name}
+      sku:
+        name: Basic
+      adminUserEnabled: true
+  # Build the image and push it to the registry.
+  image:
+    type: docker-build:Image
+    properties:
+      context:
+        location: ./app
+      tags:
+        - ${registry.loginServer}/app:latest
+      push: true
+      registries:
+        - address: ${registry.loginServer}
+          username: ${credentials.username}
+          password:
+            fn::secret: ${credentials.passwords[0].value}
+variables:
+  # Fetch the registry's admin credentials.
+  credentials:
+    fn::azure-native:containerregistry:listRegistryCredentials:
+      resourceGroupName: ${resourceGroup.name}
+      registryName: ${registry.name}
+outputs:
+  imageRef: ${image.ref}
+```
+
+{{% /choosable %}}
+
+{{% choosable language java %}}
+
+```java
+package myproject;
+
+import com.pulumi.Context;
+import com.pulumi.Pulumi;
+import com.pulumi.core.Output;
+import com.pulumi.azurenative.resources.ResourceGroup;
+import com.pulumi.azurenative.containerregistry.Registry;
+import com.pulumi.azurenative.containerregistry.RegistryArgs;
+import com.pulumi.azurenative.containerregistry.enums.SkuName;
+import com.pulumi.azurenative.containerregistry.inputs.SkuArgs;
+import com.pulumi.azurenative.containerregistry.ContainerregistryFunctions;
+import com.pulumi.azurenative.containerregistry.inputs.ListRegistryCredentialsArgs;
+import com.pulumi.dockerbuild.Image;
+import com.pulumi.dockerbuild.ImageArgs;
+import com.pulumi.dockerbuild.inputs.BuildContextArgs;
+import java.util.List;
+
+public class App {
+    public static void main(String[] args) {
+        Pulumi.run(App::stack);
+    }
+
+    public static void stack(Context ctx) {
+        var resourceGroup = new ResourceGroup("resourceGroup");
+
+        // The admin user lets the push authenticate with a username and password.
+        var registry = new Registry("registry", RegistryArgs.builder()
+            .resourceGroupName(resourceGroup.name())
+            .sku(SkuArgs.builder()
+                .name(SkuName.Basic)
+                .build())
+            .adminUserEnabled(true)
+            .build());
+
+        // Fetch the registry's admin credentials.
+        final var credentials = ContainerregistryFunctions.listRegistryCredentials(ListRegistryCredentialsArgs.builder()
+            .resourceGroupName(resourceGroup.name())
+            .registryName(registry.name())
+            .build());
+
+        var image = new Image("image", ImageArgs.builder()
+            .context(BuildContextArgs.builder()
+                .location("./app")
+                .build())
+            .tags(registry.loginServer().applyValue(_loginServer -> List.of(String.format("%s/app:latest", _loginServer))))
+            .push(true)
+            .registries(com.pulumi.dockerbuild.inputs.RegistryArgs.builder()
+                .address(registry.loginServer())
+                .username(credentials.applyValue(_credentials -> _credentials.username().orElseThrow()))
+                .password(credentials.applyValue(_credentials -> _credentials.passwords().get(0).value().orElseThrow()).asSecret())
+                .build())
+            .build());
+
+        ctx.export("imageRef", image.ref());
+    }
+}
+```
+
+{{% /choosable %}}
+
+{{< /chooser >}}
