@@ -246,7 +246,7 @@ func (c *cli) Close() error {
 // execBuild performs a build by os.Exec'ing the docker-buildx binary.
 // Credentials are communicated to docker-buildx via a temporary directory.
 // Secrets are communicated via dynamic environment variables.
-func (c *cli) execBuild(ctx context.Context, b Build) (*client.SolveResponse, error) {
+func (c *cli) execBuild(ctx context.Context, b Build, cached *cachedBuilder) (*client.SolveResponse, error) {
 	// Setup a temporary directory for auth, and clean it up when we're done.
 	tmp, err := os.MkdirTemp("", "pulumi-docker-")
 	if err != nil {
@@ -255,11 +255,6 @@ func (c *cli) execBuild(ctx context.Context, b Build) (*client.SolveResponse, er
 	defer contract.IgnoreError(os.RemoveAll(tmp))
 
 	opts := b.BuildOptions()
-
-	builder, err := c.host.builderFor(ctx, b)
-	if err != nil {
-		return nil, err
-	}
 
 	// Docker expects a "$DOCKER_CONFIG/contexts" directory in addition to
 	// "$DOCKER_CONFIG/config.json", so we attempt to copy this from the host
@@ -294,7 +289,7 @@ func (c *cli) execBuild(ctx context.Context, b Build) (*client.SolveResponse, er
 		"build",
 		"--progress", "plain",
 		"--metadata-file", metadata,
-		"--builder", builder.name,
+		"--builder", cached.name,
 	}
 
 	// TODO: --allow
