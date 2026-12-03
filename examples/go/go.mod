@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/pulumi/pulumi-docker-build/sdk/go/dockerbuild v0.0.23
-	github.com/pulumi/pulumi/sdk/v3 v3.278.0
+	github.com/pulumi/pulumi/sdk/v3 v3.279.0
 )
 
 require (

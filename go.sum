@@ -666,10 +666,10 @@ github.com/pulumi/pulumi-go-provider v1.8.1 h1:64PqnrbPa/Q5K3sJeBL/nuRltdh3TBzk9
 github.com/pulumi/pulumi-go-provider v1.8.1/go.mod h1:PLIQfFhbKhJk4qtfJFv3iqZNFgNb6uo8PEmGAmmq7DM=
 github.com/pulumi/pulumi-java v1.40.5 h1:nIQnDQRu31a6OxOt54RSutWVnOMBMlI8TmwNs8MUM9g=
 github.com/pulumi/pulumi-java v1.40.5/go.mod h1:3ljHfLeVFkMNuiWhyh+9ggQtWSgzqnkwo9qdOa0sQV4=
-github.com/pulumi/pulumi/pkg/v3 v3.278.0 h1:LDxN7qHziHmQqRcEx3PCESDAh88ZbpvXqsRlASCl1CU=
-github.com/pulumi/pulumi/pkg/v3 v3.278.0/go.mod h1:/h2Nw8w0JuWCxDP+icRDtG1LcrfRFR4yu8+KdlW/ALY=
-github.com/pulumi/pulumi/sdk/v3 v3.278.0 h1:3g6PvXmGc+0xA77g6pCCeT0iRltc8/pycwIDs7t2quo=
-github.com/pulumi/pulumi/sdk/v3 v3.278.0/go.mod h1:19B7NrlAk0Cw7kN0uzoQPa5Sn90xSxEqOVu2WWLuQFo=
+github.com/pulumi/pulumi/pkg/v3 v3.279.0 h1:r1uIEo7XrfLlQp4uKK8Ce1eqca0iXlisHR7E3KIfJqg=
+github.com/pulumi/pulumi/pkg/v3 v3.279.0/go.mod h1:X/wRBeUAqvCOO3ajjeR+QqBczao02+31DxWcj9uXZZQ=
+github.com/pulumi/pulumi/sdk/v3 v3.279.0 h1:m9kWGlr/vIzYsJqGahBVw/se6Wobru8xjBeOpP9k9Yo=
+github.com/pulumi/pulumi/sdk/v3 v3.279.0/go.mod h1:Hv5HOcBS2lpdiTZCn+cWsx0rbpUre8LJBvdXYLhr/BA=
 github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9 h1:bsUq1dX0N8AOIL7EB/X911+m4EHsnWEHeJ0c+3TTBrg=
 github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9/go.mod h1:bCqnVzQkZxMG4s8nGwiZ5l3QUCyqpo9Y+/ZMZ9VjZe4=
 github.com/regclient/regclient v0.11.5 h1:OHRsXO0F3qHGfa4HEUv+EkMH9NXNcCTBKjNzyC/UhIA=
