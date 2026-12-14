@@ -43,6 +43,11 @@ const (
 	customIgnore      = "customignore"
 	exampleAppContext = "../../examples/app"
 
+	// alpineImage is pinned so a new alpine:latest can't change the shell
+	// output asserted on by the build error tests. Renovate keeps it current
+	// (see renovate.json5).
+	alpineImage = "alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+
 	miscName      = "misc"
 	awsECRAddress = "1234.dkr.ecr.us-west-2.amazonaws.com"
 

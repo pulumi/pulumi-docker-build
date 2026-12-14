@@ -19,5 +19,30 @@
         'digest',
       ],
     },
+    {
+      // Keep the pinned test alpine image current without dashboard approval.
+      // Each new Alpine minor gets a PR, which keeps it well inside its
+      // two-year support window.
+      matchManagers: [
+        'custom.regex',
+      ],
+      matchPackageNames: [
+        'alpine',
+      ],
+      dependencyDashboardApproval: false,
+    },
+  ],
+  customManagers: [
+    {
+      // Alpine image pinned in provider tests.
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^provider/internal/constants_test\\.go$/',
+      ],
+      matchStrings: [
+        'alpineImage\\s*=\\s*"(?<depName>alpine):(?<currentValue>[^@"]+)@(?<currentDigest>sha256:[a-f0-9]+)"',
+      ],
+      datasourceTemplate: 'docker',
+    },
   ],
 }

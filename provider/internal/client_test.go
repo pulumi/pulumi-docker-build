@@ -381,7 +381,7 @@ func TestBuildError(t *testing.T) {
 	args := ImageArgs{
 		Context: exampleContext,
 		Dockerfile: &Dockerfile{
-			Inline: "FROM alpine\nRUN echo hello\nRUN badcmd",
+			Inline: "FROM " + alpineImage + "\nRUN echo hello\nRUN badcmd",
 		},
 	}
 
@@ -396,7 +396,7 @@ func TestBuildError(t *testing.T) {
 
 	want := []string{
 		`RUN echo hello`,
-		`/bin/sh: badcmd: not found`,
+		`/bin/sh: line 0: badcmd: not found`,
 	}
 
 	for _, want := range want {
@@ -415,7 +415,7 @@ func TestBuildExecError(t *testing.T) {
 	args := ImageArgs{
 		Context: exampleContext,
 		Dockerfile: &Dockerfile{
-			Inline: "FROM alpine\nRUN echo hello\nRUN badcmd",
+			Inline: "FROM " + alpineImage + "\nRUN echo hello\nRUN badcmd",
 		},
 		Exec: true,
 	}
@@ -431,7 +431,7 @@ func TestBuildExecError(t *testing.T) {
 
 	want := []string{
 		`RUN echo hello`,
-		`/bin/sh: badcmd: not found`,
+		`/bin/sh: line 0: badcmd: not found`,
 		`process "/bin/sh -c badcmd" did not complete successfully: exit code: 127`,
 	}
 
