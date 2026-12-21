@@ -258,10 +258,10 @@
   resolved "https://registry.yarnpkg.com/@protobufjs/utf8/-/utf8-1.1.0.tgz#a777360b5b39a1a2e5106f8e858f2fd2d060c570"
   integrity sha512-Vvn3zZrhQZkkBE8LSuW3em98c0FwgO4nxzv6OdSxPKJIEKY2bGbHn+mhGIPerzI4twdxaP8/0+06HBpwf345Lw==
 
-"@pulumi/pulumi@3.281.0":
-  version "3.281.0"
-  resolved "https://registry.yarnpkg.com/@pulumi/pulumi/-/pulumi-3.281.0.tgz#8ae4c8587b302671d1c7be21be54cd4e6b426bdb"
-  integrity sha512-dW0N0Iuv/4ucaxckt+9px1rYO1O+Xf43uNTqBk4Rc3ssKd6wfwoSMYOpg6JZ+Dp9tYFwStv18yf9c9hei8zPhA==
+"@pulumi/pulumi@3.282.0":
+  version "3.282.0"
+  resolved "https://registry.yarnpkg.com/@pulumi/pulumi/-/pulumi-3.282.0.tgz#f511c4aa1aeb3ee24213508aad7b3da2c2de198a"
+  integrity sha512-RE9CYuOLB7dcOL5qxHf2Ji8+xPp5DMfF7hGCSiZG29IVysYRij0fGzbmjqGf2Ckf4ZkTaknEgRzB81ErOAWI2Q==
   dependencies:
     "@grpc/grpc-js" "^1.10.1"
     "@logdna/tail-file" "^2.0.6"
