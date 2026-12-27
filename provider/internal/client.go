@@ -156,23 +156,36 @@ func newDockerCLI(config *Config, ops ...command.CLIOption) (*command.DockerCli,
 // Build performs a BuildKit build. Returns a map of target names (or one name,
 // "default", if no targets were specified) to SolveResponses, which capture
 // the build's digest and tags (if any).
+//
+// ShouldExec is consulted once. The builder is resolved before either backend
+// runs, and the same value selects that backend.
 func (c *cli) Build(
 	ctx context.Context,
 	build Build,
 ) (*client.SolveResponse, error) {
-	opts := build.BuildOptions()
-
 	go c.tail(ctx)
 	defer contract.IgnoreClose(c)
 
-	if build.ShouldExec() {
-		return c.execBuild(ctx, build)
-	}
-
-	b, err := c.host.builderFor(ctx, build)
+	exec := build.ShouldExec()
+	cached, err := c.host.builderFor(ctx, build.BuildOptions(), exec)
 	if err != nil {
 		return nil, err
 	}
+	if exec {
+		return c.execBuild(ctx, build, cached)
+	}
+	return c.embeddedBuild(ctx, build, cached)
+}
+
+// embeddedBuild performs a build inside this process with the embedded buildx
+// client. Registry auth and secrets are attached to the BuildKit session.
+func (c *cli) embeddedBuild(
+	ctx context.Context,
+	build Build,
+	b *cachedBuilder,
+) (*client.SolveResponse, error) {
+	opts := build.BuildOptions()
+
 	printer, err := progress.NewPrinter(ctx, c.w,
 		progressui.PlainMode,
 		progress.WithDesc(
